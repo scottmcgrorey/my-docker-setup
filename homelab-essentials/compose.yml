@@ -1,0 +1,303 @@
+services:
+  # --- OBSERVABILITY & ALERTS ---
+  dozzle:
+    image: amir20/dozzle:latest
+    container_name: dozzle
+    restart: unless-stopped
+    ports:
+      - "8889:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      - DOZZLE_NO_ANALYTICS=true
+    networks:
+      - proxy_net
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  ntfy:
+    image: binwiederhier/ntfy:latest
+    container_name: ntfy
+    restart: unless-stopped
+    command: serve
+    ports:
+      - "8095:80"
+    volumes:
+      - /dockerfiles/homelab-essentials/ntfy/cache:/var/cache/ntfy
+      - /dockerfiles/homelab-essentials/ntfy/etc:/etc/ntfy
+    environment:
+      - TZ=America/New_York
+    networks:
+      - proxy_net
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  beszel:
+    image: henrygd/beszel:latest
+    container_name: beszel
+    restart: unless-stopped
+    ports:
+      - "8091:8090"
+    volumes:
+      - /dockerfiles/homelab-essentials/beszel/data:/beszel_data
+    networks:
+      - proxy_net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # --- PROMETHEUS EXPORTERS FOR GRAFANA ---
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    container_name: cadvisor
+    restart: unless-stopped
+    privileged: true
+    devices:
+      - /dev/kmsg:/dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /sys:/sys:ro
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+      - /dockerfiles:/dockerfiles:ro
+      - /dev/disk/:/dev/disk:ro
+    command:
+      - "--housekeeping_interval=30s"
+      - "--docker_only=true"
+      - "--docker_root=/dockerfiles"
+      - "--containerd=/var/run/docker/containerd/containerd.sock"
+      - "--disable_metrics=advtcp,cpu_topology,cpuset,hugetlb,memory_numa,process,referenced_memory,resctrl,sched,tcp,udp"
+    networks:
+      automation_monitoring_net:
+        aliases:
+          - cadvisor.internal
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: node-exporter
+    restart: unless-stopped
+    pid: host
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+      - /NAS/data/photos/backups:/metrics-textfile:ro
+    command:
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--path.rootfs=/rootfs"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc|dockerfiles/rootfs)($$|/)"
+      - "--collector.textfile.directory=/metrics-textfile"
+    networks:
+      - automation_monitoring_net
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:latest
+    container_name: blackbox-exporter
+    restart: unless-stopped
+    volumes:
+      - /dockerfiles/homelab-essentials/blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    command:
+      - "--config.file=/etc/blackbox_exporter/config.yml"
+    networks:
+      - automation_monitoring_net
+      - proxy_net
+      - media_net
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+  # --- PRODUCTIVITY & DOCUMENT TOOLS ---
+  paperless-redis:
+    image: redis:7-alpine
+    container_name: paperless-redis
+    restart: unless-stopped
+    networks:
+      - paperless_internal
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  paperless-ngx:
+    image: ghcr.io/paperless-ngx/paperless-ngx:latest
+    container_name: paperless-ngx
+    restart: unless-stopped
+    depends_on:
+      - paperless-redis
+    ports:
+      - "8010:8000"
+    env_file:
+      - .env
+    environment:
+      - PAPERLESS_REDIS=redis://paperless-redis:6379
+      - PAPERLESS_TIME_ZONE=America/New_York
+      - PAPERLESS_OCR_LANGUAGE=eng
+      - PAPERLESS_URL=https://paperless.mcgrorey.net
+      - PAPERLESS_ALLOWED_HOSTS=*
+      - PAPERLESS_CSRF_TRUSTED_ORIGINS=http://10.10.1.36:8010,https://paperless.mcgrorey.net
+      - PAPERLESS_ENABLE_HTTP_REMOTE_USER=true
+      - PAPERLESS_HTTP_REMOTE_USER_HEADER_NAME=HTTP_X_AUTHENTIK_USERNAME
+      - PAPERLESS_LOGOUT_REDIRECT_URL=https://paperless.mcgrorey.net/outpost.goauthentik.io/sign_out
+      - USERMAP_UID=1000
+      - USERMAP_GID=1000
+    volumes:
+      - /dockerfiles/homelab-essentials/paperless/data:/usr/src/paperless/data
+      - /dockerfiles/homelab-essentials/paperless/media:/usr/src/paperless/media
+      - /dockerfiles/homelab-essentials/paperless/export:/usr/src/paperless/export
+      - /dockerfiles/homelab-essentials/paperless/consume:/usr/src/paperless/consume
+    networks:
+      - paperless_internal
+      - proxy_net
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+
+  stirling-pdf:
+    image: docker.stirlingpdf.com/stirlingtools/stirling-pdf:latest
+    container_name: stirling-pdf
+    restart: unless-stopped
+    ports:
+      - "8011:8080"
+    volumes:
+      - /dockerfiles/homelab-essentials/stirling-pdf/trainingData:/usr/share/tessdata
+      - /dockerfiles/homelab-essentials/stirling-pdf/extraConfigs:/configs
+    environment:
+      - DOCKER_ENABLE_SECURITY=false
+      - LANGS=en_GB
+    networks:
+      - proxy_net
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+
+  it-tools:
+    image: corentinth/it-tools:latest
+    container_name: it-tools
+    restart: unless-stopped
+    ports:
+      - "8012:80"
+    networks:
+      - proxy_net
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+  # --- MEDIA & READING UPGRADES ---
+  bazarr:
+    image: lscr.io/linuxserver/bazarr:latest
+    container_name: bazarr
+    restart: unless-stopped
+    ports:
+      - "6767:6767"
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/New_York
+    volumes:
+      - /dockerfiles/homelab-essentials/bazarr/config:/config
+      - /NAS/data/media/movies:/movies
+      - /NAS/data/media/tv:/tv
+    networks:
+      - proxy_net
+      - media_net
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  kavita:
+    image: jvmilazz0/kavita:latest
+    container_name: kavita
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - TZ=America/New_York
+    volumes:
+      - /dockerfiles/homelab-essentials/kavita/config:/kavita/config
+      - /NAS/data/media/books:/books:ro
+    networks:
+      - proxy_net
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # --- HOMELAB DASHBOARDS ---
+  dashy:
+    image: lissy93/dashy:latest
+    container_name: dashy
+    restart: unless-stopped
+    ports:
+      - "4000:8080"
+    volumes:
+      - /dockerfiles/homelab-essentials/dashy/conf.yml:/app/user-data/conf.yml
+    environment:
+      - NODE_ENV=production
+      - TZ=America/New_York
+    networks:
+      proxy_net:
+        aliases:
+          - dashy.internal
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  homarr:
+    image: ghcr.io/ajnart/homarr:latest
+    container_name: homarr
+    restart: unless-stopped
+    ports:
+      - "7575:7575"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /dockerfiles/homelab-essentials/homarr/configs:/app/data/configs
+      - /dockerfiles/homelab-essentials/homarr/icons:/app/public/icons
+      - /dockerfiles/homelab-essentials/homarr/data:/data
+    environment:
+      - TZ=America/New_York
+      - DEFAULT_COLOR_SCHEME=dark
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://$$(hostname -i):7575 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      proxy_net:
+        aliases:
+          - homarr.internal
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+networks:
+  proxy_net:
+    external: true
+  media_net:
+    external: true
+  automation_monitoring_net:
+    external: true
+  paperless_internal:
+    internal: true

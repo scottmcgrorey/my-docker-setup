@@ -1,0 +1,83 @@
+# =====================================================================
+# Default-deny: ONLY track Dockerfiles, Compose files, stack scripts,
+# and sanitized .env.example templates. NEVER track secrets or app data.
+# =====================================================================
+*
+
+# Allow directory traversal up to 2 levels deep (stack/ and stack/subdir/)
+!/*/
+!/*/*/
+
+# Explicitly exclude Docker daemon data-root & non-stack/runtime dirs
+/buildkit/
+/containerd/
+/containers/
+/database/
+/db/
+/homarr/
+/homeassistant/
+/image/
+/letsencrypt/
+/lost+found/
+/mqtt/
+/network/
+/nginx/
+/overlayfs/
+/plugins/
+/policy/
+/redis/
+/rootfs/
+/runtimes/
+/swarm/
+/tmp/
+/uptime-kuma/
+/volumes/
+/zoo/
+**/Backups/
+**/backups/
+**/*backup*/
+**/data/
+**/config/
+
+# Allow core Dockerfiles, Compose files, and sanitized templates
+!.gitignore
+!compose.yml
+!compose.yaml
+!docker-compose.yml
+!docker-compose.yaml
+!Dockerfile
+!Dockerfile.*
+!.env.example
+!*.env.example
+!.gitkeep
+
+# Allow explicit clean build-context helpers & stack scripts
+!/start-media-stack.sh
+!/stop-media-stack.sh
+!/update-media-stack.sh
+!/infra/netbox_sync.sh
+!/infra/local_requirements.txt
+!/diode/entrypoint.sh
+!/automation/weather-prom-exporter/bridge.py
+
+# Hard-block secrets, keys, certs, DBs, and app configs (last rule wins)
+.env
+*.env
+!*.env.example
+!.env.example
+pw.env
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+*.xml
+*.json
+*.log
+*.bak
+*.old
+*.older

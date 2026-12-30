@@ -62,6 +62,8 @@ services:
   immich-server:
     container_name: immich_server
     image: ghcr.io/immich-app/immich-server:release
+    ports:
+      - 2283:2283
     volumes:
       - /NAS/data/photos:/usr/src/app/upload
       - /etc/localtime:/etc/localtime:ro
@@ -79,7 +81,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1536M
+          memory: 4096M
         reservations:
           memory: 384M
 
@@ -92,10 +94,11 @@ services:
     restart: unless-stopped
     networks:
       - cloud_internal
+      - proxy_net
     deploy:
       resources:
         limits:
-          memory: 2048M
+          memory: 3072M
         reservations:
           memory: 512M
 

@@ -21,6 +21,8 @@ services:
   mongodb:
     image: mongo:4.4.29
     container_name: mongo_arr
+    tmpfs:
+      - /tmp:mode=1777
     volumes:
       - /dockerfiles/infra/mongodb_data:/data/db
     restart: unless-stopped
@@ -67,6 +69,12 @@ services:
     environment:
       - SIGNUPS_ALLOWED=true
       - DOMAIN=https://vault.mcgrorey.net
+      - SSO_ENABLED=true
+      - SSO_CLIENT_ID=vaultwarden-client-id
+      - SSO_CLIENT_SECRET=${VAULTWARDEN_SSO_CLIENT_SECRET}
+      - SSO_AUTHORITY=https://auth.mcgrorey.net/application/o/vaultwarden/
+      - SSO_INLINE_BUTTON=true
+      - SSO_SIGNUPS_MATCH_EMAIL=true
     volumes:
       - /dockerfiles/infra/vaultwarden_data:/data
     networks:
@@ -242,16 +250,27 @@ services:
       - REDIS_HOST=netbox-redis
       - SECRET_KEY=${NETBOX_SECRET_KEY}
       - ALLOWED_HOSTS=*
-      - API_TOKEN_PEPPERS=['${API_TOKEN_PEPPERS_SECRET}']
+      - API_TOKEN_PEPPER_1=${API_TOKEN_PEPPERS_SECRET}
       - TZ=America/New_York
       - SKIP_SUPERUSER=true
       - PLUGINS=netbox_unifi_sync
+      - CSRF_TRUSTED_ORIGINS=https://netbox.mcgrorey.net http://10.10.1.36:8085 http://localhost:8085
+      - REMOTE_AUTH_ENABLED=True
+      - REMOTE_AUTH_BACKEND=social_core.backends.open_id_connect.OpenIdConnectAuth
+      - REMOTE_AUTH_AUTO_CREATE_USER=True
+      - REMOTE_AUTH_GROUP_SYNC_ENABLED=True
+      - SOCIAL_AUTH_OIDC_OIDC_ENDPOINT=https://auth.mcgrorey.net/application/o/netbox/
+      - SOCIAL_AUTH_OIDC_KEY=${NETBOX_OIDC_CLIENT_ID}
+      - SOCIAL_AUTH_OIDC_SECRET=${NETBOX_OIDC_CLIENT_SECRET}
+      - SOCIAL_AUTH_OIDC_SCOPE=openid email profile
     ports:
       - "8085:8080"
     volumes:
       - /dockerfiles/infra/netbox/media:/opt/netbox/netbox/media
       - /dockerfiles/infra/netbox/reports:/opt/netbox/netbox/reports
       - /dockerfiles/infra/netbox/scripts:/opt/netbox/netbox/scripts
+      - /dockerfiles/infra/netbox/extra.py:/etc/netbox/config/extra.py:ro
+      - /dockerfiles/infra/netbox/auth_pipeline.py:/opt/netbox/netbox/netbox/auth_pipeline.py:ro
     networks:
       - netbox_internal
       - proxy_net
@@ -276,8 +295,18 @@ services:
       - DB_PASSWORD=${NETBOX_DB_PASS}
       - REDIS_HOST=netbox-redis
       - SECRET_KEY=${NETBOX_SECRET_KEY}
-      - API_TOKEN_PEPPERS=['${API_TOKEN_PEPPERS_SECRET}']
+      - API_TOKEN_PEPPER_1=${API_TOKEN_PEPPERS_SECRET}
       - PLUGINS=netbox_unifi_sync
+      - REMOTE_AUTH_ENABLED=True
+      - REMOTE_AUTH_BACKEND=social_core.backends.open_id_connect.OpenIdConnectAuth
+      - REMOTE_AUTH_AUTO_CREATE_USER=True
+      - SOCIAL_AUTH_OIDC_OIDC_ENDPOINT=https://auth.mcgrorey.net/application/o/netbox/
+      - SOCIAL_AUTH_OIDC_KEY=${NETBOX_OIDC_CLIENT_ID}
+      - SOCIAL_AUTH_OIDC_SECRET=${NETBOX_OIDC_CLIENT_SECRET}
+      - SOCIAL_AUTH_OIDC_SCOPE=openid email profile
+    volumes:
+      - /dockerfiles/infra/netbox/extra.py:/etc/netbox/config/extra.py:ro
+      - /dockerfiles/infra/netbox/auth_pipeline.py:/opt/netbox/netbox/netbox/auth_pipeline.py:ro
     networks:
       - netbox_internal
     deploy:

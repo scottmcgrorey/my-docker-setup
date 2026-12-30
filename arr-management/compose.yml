@@ -46,6 +46,34 @@ services:
         reservations:
           memory: 200M
     restart: unless-stopped
+
+  # --- MEDIA SERVER (Jellyfin - migrated from plexnext 10.10.1.12) ---
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: jellyfin
+    user: 1000:1000
+    environment:
+      - TZ=America/New_York
+      - JELLYFIN_PublishedServerUrl=http://10.10.1.36:8096
+    ports:
+      - 8096:8096
+      - 7359:7359/udp
+    volumes:
+      - /dockerfiles/arr-management/jellyfin/config:/config
+      - /dockerfiles/arr-management/jellyfin/cache:/cache
+      - /NAS/data/media:/nfs/nas/media:ro
+      - /NAS/data/media:/data/media:ro
+    networks:
+      - media_net
+      - proxy_net
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 512M
+    restart: unless-stopped
+
 networks:
   media_net:
     external: true
