@@ -1,30 +1,55 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-# Define the root directory
 DOCKER_ROOT="/dockerfiles"
 
-# Define the stacks in REVERSE order of dependency
-# 1. Apps (Arrs/Automation) go down first
-# 2. Infra (Databases/Dashboards)
-# 3. Networking (VPN/Proxy) goes down last
-STACKS=("arr-library" "arr-management" "automation" "infra" "networking")
+# Exact reverse dependency order of start-media-stack.sh
+STACKS=(
+    "data-cloud"
+    "arr-library"
+    "arr-management"
+    "homelab-essentials"
+    "automation"
+    "diode"
+    "infra"
+    "networking"
+)
 
-echo "--- Stopping Media Stack ---"
+find_compose_file() {
+    local dir="$1"
+    for name in compose.yml compose.yaml docker-compose.yml docker-compose.yaml; do
+        if [ -f "$dir/$name" ]; then
+            echo "$name"
+            return 0
+        fi
+    done
+    return 1
+}
+
+echo "--- Stopping Homelab Docker Stacks ---"
 
 for STACK in "${STACKS[@]}"; do
-    if [ -d "$DOCKER_ROOT/$STACK" ]; then
-        echo "--> Stopping $STACK..."
-        cd "$DOCKER_ROOT/$STACK" && sudo docker compose down
-    else
-        echo " [!] Warning: Directory $DOCKER_ROOT/$STACK not found. Skipping."
+    STACK_DIR="$DOCKER_ROOT/$STACK"
+    if [ ! -d "$STACK_DIR" ]; then
+        echo " [!] Warning: Directory $STACK_DIR not found. Skipping."
+        continue
     fi
+
+    if ! FILE="$(find_compose_file "$STACK_DIR")"; then
+        echo " [!] Warning: No compose file found in $STACK_DIR. Skipping."
+        continue
+    fi
+
+    echo "--> Stopping $STACK ($FILE)..."
+    (cd "$STACK_DIR" && docker compose -f "$FILE" down)
 done
 
 echo "--- All stacks have been stopped! ---"
-# Prune dangling images to save space
-sudo docker image prune -f
+docker image prune -f
 
-# Prune unused networks (only those not in use)
-sudo docker network prune -f
+if [ "${1:-}" = "--prune-networks" ]; then
+    echo "--> Pruning unused Docker networks..."
+    docker network prune -f
+fi
 
 echo "--- Cleanup complete! ---"
